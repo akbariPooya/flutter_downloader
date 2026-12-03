@@ -1,0 +1,12 @@
+class ErrorCodes {
+  static const NATIVE_DOWNLOAD_TASK_NOT_FOUND = 1;
+  static const DOWNLOAD_PERMISSION_DENIED = 2;
+  static const DOWNLOAD_FILE_DELETE_FAILED = 3;
+  static const DOWNLOAD_ENTITY_NOT_FOUND = 4;
+  static const DOWNLOAD_ENQUEUE_FAILED = 5;
+  static const DOWNLOAD_DIRECTORY_RESOLVE_FAILED = 6;
+  static const ACTIVE_DOWNLOAD_ALREADY_EXISTS = 7;
+  static const DOWNLOAD_CONNECTION_FAILED = 8;
+  static const DOWNLOAD_FILE_NOT_DOWNLOADABLE_FAILED = 9;
+  static const DOWNLOAD_UNKNOW_ERROR = 10;
+}
