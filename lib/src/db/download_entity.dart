@@ -19,7 +19,9 @@ class DownloadEntity {
   int? totalBytes;
   String filePath;
   String tempPath;
+  String? relativePath;
   bool saveGallery;
+  bool saveInApp;
   bool hidden;
   String? hashFile;
   DateTime createdAt;
@@ -40,6 +42,8 @@ class DownloadEntity {
     required this.totalBytes,
     required this.filePath,
     required this.tempPath,
+    required this.saveInApp,
+    this.relativePath,
     this.saveGallery = false,
     this.hidden = true,
     this.tag,
@@ -65,6 +69,8 @@ class DownloadEntity {
     String? filePath,
     String? tempPath,
     String? hashFile,
+    String? relativePath,
+    bool? saveInApp,
     bool? saveGallery,
     TaskConfig? config,
     bool? hidden,
@@ -82,7 +88,9 @@ class DownloadEntity {
       totalBytes: totalBytes ?? this.totalBytes,
       tempPath: tempPath ?? this.tempPath,
       filePath: filePath ?? this.filePath,
+      relativePath: relativePath ?? this.relativePath,
       hidden: hidden ?? this.hidden,
+      saveInApp: saveInApp ?? this.saveInApp,
       saveGallery: saveGallery ?? this.saveGallery,
       hashFile: hashFile ?? this.hashFile,
       config: config ?? this.config,
@@ -105,10 +113,12 @@ class DownloadEntity {
       label: (map['label'] as String?)?.trim(),
       link: (map['link'] as String).trim(),
       tag: (map['tag'] as String?)?.trim(),
+      relativePath: (map['relativePath'] as String?)?.trim(),
       filePath: (map['filePath'] as String).trim(),
       tempPath: (map['tempPath'] as String).trim(),
       progress: (map['progress'] as double?) ?? 0,
       totalBytes: (map['totalBytes'] as int?) ?? 0,
+      saveInApp: _intToBool(map['saveInApp']),
       saveGallery: _intToBool(map['saveGallery']),
       hidden: _intToBool(map['hidden']),
       hashFile: map['hashFile'] as String?,
@@ -128,6 +138,8 @@ class DownloadEntity {
       'tempPath': tempPath.trim(),
       'progress': progress,
       'status': status.index,
+      'relativePath': relativePath,
+      'saveInApp': saveInApp,
       'saveGallery': saveGallery,
       'totalBytes': totalBytes,
       'hidden': _boolToInt(hidden),
@@ -148,20 +160,20 @@ class DownloadEntity {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is DownloadEntity &&
-          runtimeType == other.runtimeType &&
-          _id == other._id &&
-          taskId == other.taskId &&
-          progress == other.progress &&
-          status == other.status &&
-          label == other.label &&
-          link == other.link &&
-          totalBytes == other.totalBytes &&
-          filePath == other.filePath &&
-          hidden == other.hidden &&
-          hashFile == other.hashFile &&
-          createdAt == other.createdAt &&
-          updatedAt == other.updatedAt;
+          other is DownloadEntity &&
+              runtimeType == other.runtimeType &&
+              _id == other._id &&
+              taskId == other.taskId &&
+              progress == other.progress &&
+              status == other.status &&
+              label == other.label &&
+              link == other.link &&
+              totalBytes == other.totalBytes &&
+              filePath == other.filePath &&
+              hidden == other.hidden &&
+              hashFile == other.hashFile &&
+              createdAt == other.createdAt &&
+              updatedAt == other.updatedAt;
 
   @override
   int get hashCode =>

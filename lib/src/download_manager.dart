@@ -244,6 +244,8 @@ class DownloadManager {
   }
 
   Future<bool> requestPermissions() async {
+    if (!Platform.isAndroid) return true;
+
     bool isGranted = true;
 
     Future<void> handler(Permission permission) async {
@@ -255,11 +257,10 @@ class DownloadManager {
       }
     }
 
-    if (await isSdkEqualOrHigher(33)) {
-      await handler(Permission.videos);
-      await handler(Permission.photos);
-      await handler(Permission.audio);
-    } else {
+    if (await isSdkEqualOrHigher(30)) {
+      await handler(Permission.manageExternalStorage);
+    }
+    else {
       await handler(Permission.storage);
     }
 
@@ -268,9 +269,7 @@ class DownloadManager {
 
   Future<bool> checkPermissions() async {
     if (await isSdkEqualOrHigher(33)) {
-      if (!(await Permission.videos.status.isGranted)) return false;
-      if (!(await Permission.photos.status.isGranted)) return false;
-      if (!(await Permission.audio.status.isGranted)) return false;
+      if (!(await Permission.manageExternalStorage.status.isGranted)) return false;
     } else {
       if (!(await Permission.storage.status.isGranted)) return false;
     }
@@ -342,6 +341,7 @@ class DownloadManager {
       createdAt: DateTime.now(),
       hidden: task.hidden,
       tag: task.tag,
+      saveInApp: task._saveInApp,
     );
 
     await _dao.insert(entity);
@@ -352,7 +352,7 @@ class DownloadManager {
   void _listStream(DownloadTask task) {
     final stream = DownloadEventStreamer.getStream();
     final subscription = stream.listen(
-      (event) async {
+          (event) async {
         if (event.taskId != task._taskId) return;
 
         if (event.errorCode != null) {

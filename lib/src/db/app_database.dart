@@ -11,7 +11,7 @@ class AppDatabase {
   Future<Database>? _opening;
 
   static const dbName = 'download.db';
-  static const dbVersion = 1;
+  static const dbVersion = 2;
 
   Future<void> initialize() async {
     final db = await _open();
@@ -105,13 +105,15 @@ class AppDatabase {
 
   void _createSchema(Database db) {
     db.execute('''
-      CREATE TABLE download (
+      CREATE TABLE IF NOT EXIST download (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         taskId TEXT,
         label TEXT,
         link TEXT NOT NULL,
         filePath TEXT NOT NULL,
+        relativePath TEXT,
         progress REAL NOT NULL DEFAULT 0,
+        saveInApp INTEGER NOT NULL,
         saveGallery INTEGER NOT NULL DEFAULT 0,
         status INTEGER NOT NULL DEFAULT 0,
         totalBytes INTEGER,
@@ -125,10 +127,20 @@ class AppDatabase {
       );
     ''');
 
-    db.execute('CREATE INDEX idx_download_createdAt ON download(createdAt DESC);');
-
-    db.execute('CREATE INDEX idx_download_completed ON download(totalBytes);');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_download_createdAt ON download(createdAt DESC);');
+    db.execute('CREATE INDEX IF NOT EXISTS idx_download_completed ON download(totalBytes);');
   }
 
-  void _migrate(Database db, int oldV, int newV) {}
+  void _migrate(Database db, int oldV, int newV) {
+    if (newV >= 2) {
+      db.execute('''
+          ALTER TABLE download 
+          ADD COLUMN saveInApp INTEGER NOT NULL DEFAULT 0;
+      ''');
+      db.execute('''
+          ALTER TABLE download 
+          ADD COLUMN relativePath TEXT;
+      ''');
+    }
+  }
 }

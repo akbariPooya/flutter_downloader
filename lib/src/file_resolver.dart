@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-
+import 'package:media_store_plus/media_store_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart' as path;
 
@@ -20,14 +20,46 @@ class FileResolver {
     return fileName;
   }
 
+
+  Future<String> _saveInApp(File tempFile, String filePath, DownloadEntity entity) async {
+    await _ensureParentDirectoryExists(entity.filePath);
+
+    return await _copy(tempFile, entity.filePath, entity);
+  }
+
+  Future<String?> _saveInDownlaods(File tempFile, String filePath, DownloadEntity entity) async {
+    final mediaStorePlugin = MediaStore();
+
+    final saveResult = await mediaStorePlugin.saveFile(
+      tempFilePath: tempFile.path,
+      dirType: DirType.download,
+      dirName: DirName.download,
+      relativePath: entity.relativePath,
+    );
+
+    if (saveResult == null) return null;
+
+    if (!saveResult.isSuccessful) return null;
+
+    return File(saveResult.uri).path;
+  }
+
+
   Future<void> resolveDownloadedFile(DownloadEntity entity) async {
     final tempFile = await _existingTempFile(entity.fileName);
 
     if (tempFile == null) return;
 
-    await _ensureParentDirectoryExists(entity.filePath);
+    String copiedOnPath;
 
-    final copiedOnPath = await _copy(tempFile, entity.filePath, entity);
+    if (entity.saveInApp) {
+      copiedOnPath = await _saveInApp(tempFile, entity.filePath, entity);
+    } else {
+      var path = await _saveInDownlaods(tempFile, entity.filePath, entity);
+      if (path == null) return;
+
+      copiedOnPath = path!!;
+    }
 
     await _updateEntity(entity, copiedOnPath);
 
@@ -49,12 +81,11 @@ class FileResolver {
     }
   }
 
-  Future<String> _copy(
-    File tempFile,
-    String filePath,
-    DownloadEntity entity, [
-    bool applyTimestamp = false,
-  ]) async {
+  Future<String> _copy(File tempFile,
+      String filePath,
+      DownloadEntity entity, [
+        bool applyTimestamp = false,
+      ]) async {
     try {
       await tempFile.copy(filePath);
       return filePath;
