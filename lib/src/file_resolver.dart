@@ -41,7 +41,7 @@ class FileResolver {
 
     if (!saveResult.isSuccessful) return null;
 
-    return File(saveResult.uri).path;
+    return File.fromUri(saveResult.uri).path;
   }
 
 
