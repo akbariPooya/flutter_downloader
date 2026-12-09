@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:media_store_plus/media_store_plus.dart';
+import 'dart:typed_data';
+
+import 'package:android_media_store/android_media_store.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart' as path;
 
@@ -20,7 +22,6 @@ class FileResolver {
     return fileName;
   }
 
-
   Future<String> _saveInApp(File tempFile, String filePath, DownloadEntity entity) async {
     await _ensureParentDirectoryExists(entity.filePath);
 
@@ -28,22 +29,20 @@ class FileResolver {
   }
 
   Future<String?> _saveInDownlaods(File tempFile, String filePath, DownloadEntity entity) async {
-    final mediaStorePlugin = MediaStore();
+    try {
+      final Uint8List bytes = await tempFile.readAsBytes();
 
-    final saveResult = await mediaStorePlugin.saveFile(
-      tempFilePath: tempFile.path,
-      dirType: DirType.download,
-      dirName: DirName.download,
-      relativePath: entity.relativePath,
-    );
+      final String? createdUri = await mediaStore.createMediaFile(
+        entity.fileName,
+        bytes,
+        relativePath: entity.relativePath,
+      );
 
-    if (saveResult == null) return null;
-
-    if (!saveResult.isSuccessful) return null;
-
-    return File.fromUri(saveResult.uri).path;
+      return createdUri;
+    } catch (e) {
+      return null;
+    }
   }
-
 
   Future<void> resolveDownloadedFile(DownloadEntity entity) async {
     final tempFile = await _existingTempFile(entity.fileName);
@@ -58,7 +57,7 @@ class FileResolver {
       var path = await _saveInDownlaods(tempFile, entity.filePath, entity);
       if (path == null) return;
 
-      copiedOnPath = path!!;
+      copiedOnPath = path;
     }
 
     await _updateEntity(entity, copiedOnPath);
@@ -81,11 +80,12 @@ class FileResolver {
     }
   }
 
-  Future<String> _copy(File tempFile,
-      String filePath,
-      DownloadEntity entity, [
-        bool applyTimestamp = false,
-      ]) async {
+  Future<String> _copy(
+    File tempFile,
+    String filePath,
+    DownloadEntity entity, [
+    bool applyTimestamp = false,
+  ]) async {
     try {
       await tempFile.copy(filePath);
       return filePath;
