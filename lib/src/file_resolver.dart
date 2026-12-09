@@ -30,12 +30,13 @@ class FileResolver {
 
   Future<String?> _saveInDownlaods(File tempFile, String filePath, DownloadEntity entity) async {
     try {
+      final mediaStore = AndroidMediaStore();
+
       final Uint8List bytes = await tempFile.readAsBytes();
 
       final String? createdUri = await mediaStore.createMediaFile(
         entity.fileName,
         bytes,
-        relativePath: entity.relativePath,
       );
 
       return createdUri;
@@ -43,6 +44,7 @@ class FileResolver {
       return null;
     }
   }
+
 
   Future<void> resolveDownloadedFile(DownloadEntity entity) async {
     final tempFile = await _existingTempFile(entity.fileName);
