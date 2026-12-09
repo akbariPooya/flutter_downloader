@@ -10,8 +10,11 @@ import 'db/download_entity.dart';
 
 class FileResolver {
   final DownloadDao _dao;
+  late final AndroidMediaStore mediaStore;
 
-  FileResolver(this._dao);
+  FileResolver(this._dao){
+    mediaStore = AndroidMediaStore.instance;
+  }
 
   Future<String> resolveFileName(String link, String fileName) async {
     var entity = await _dao.get(link: link);
@@ -32,7 +35,7 @@ class FileResolver {
     try {
       final Uint8List bytes = await tempFile.readAsBytes();
 
-      final String? createdUri = await AndroidMediaStore.createMediaFile(
+      final String? createdUri = await mediaStore.createMediaFile(
         entity.fileName,
         bytes,
       );
