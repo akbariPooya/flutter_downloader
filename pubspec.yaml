@@ -18,7 +18,7 @@ dependencies:
   http: ^1.6.0
   flutter_image_gallery_saver: ^2.0.0
   fluttertoast: ^10.0.2
-  external_path: ^3.10.0
+  external_path: ^3.1.0
   flutter_downloader: ^1.11.7
   crypto: ^3.0.3
   sqlite3: ^2.9.4
