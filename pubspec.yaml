@@ -30,7 +30,9 @@ dependencies:
   connectivity_plus: ^7.3.2
 
   android_media_store:
-    path: ../android_media_store
+    git:
+      ref: 1.0.0
+      url: https://github.com/akbariPooya/android_media_store
 
 dev_dependencies:
   flutter_test:
