@@ -3,15 +3,12 @@ import 'dart:io';
 
 import 'package:downloader/downloader.dart';
 import 'package:downloader/src/db/app_database.dart';
-
-// import 'package:flutter/foundation.dart';
 import 'package:flutter_downloader/flutter_downloader.dart';
-
-// import 'package:flutter_image_gallery_saver/flutter_image_gallery_saver.dart';
 import 'package:media_scanner/media_scanner.dart';
 import 'package:path/path.dart' as p;
 
 import 'db/download_entity.dart';
+import 'download_callback_handler.dart';
 import 'file_resolver.dart';
 import 'health_checker.dart';
 
@@ -19,28 +16,69 @@ class DownloadHandler {
   late final DownloadDao _dao;
   late final FileResolver _fileResolver;
 
-  // late final ImageGallerySaver _imageGallerySaver;
-
   DownloadHandler() {
-    // _imageGallerySaver = ImageGallerySaver();
     _dao = DownloadDao(AppDatabase.instance);
     _fileResolver = FileResolver(_dao);
   }
 
-  Future<void> downloadCallback(String taskId, int statusInt, int progress, int? errorCode) async {
+  /// Returns `true` when a failure was already emitted and the original status must not be forwarded.
+  Future<bool> downloadCallback(
+    String taskId,
+    int statusInt,
+    int progress,
+    int? errorCode,
+  ) async {
     await _dao.updateTask(taskId, progress, statusInt);
 
     final status = DownloadStatus.fromInt(statusInt);
 
-    if (status == DownloadStatus.complete) {
-      await _onDone(taskId);
+    try {
+      switch (status) {
+        case DownloadStatus.complete:
+          await _onDone(taskId);
+          break;
+
+        case DownloadStatus.canceled:
+          await _onCancel(taskId);
+          break;
+
+        case DownloadStatus.failed:
+          await _onError(taskId);
+          break;
+        default:
+          break;
+      }
+    } catch (_) {
+      await _fail(taskId, progress);
+      return true;
     }
 
-    if (status == DownloadStatus.canceled) {
-      await _onCancel(taskId);
+    return false;
+  }
+
+  Future<void> _fail(String taskId, int progress) async {
+    await _dao.updateTask(taskId, progress, DownloadStatus.failed.index);
+
+    final cancel = DownloadCallbackHandler.onCancelRequested;
+    if (cancel != null) {
+      try {
+        await cancel(taskId);
+      } catch (_) {}
+    } else {
+      try {
+        await FlutterDownloader.cancel(taskId: taskId);
+      } catch (_) {}
     }
 
-    await Future.delayed(const Duration(seconds: 1));
+    DownloadEventStreamer.add(
+      DownloadEvent(
+        taskId: taskId,
+        statusInt: DownloadStatus.failed.index,
+        progress: progress / 100,
+        errorCode: ErrorCodes.DOWNLOAD_UNKNOW_ERROR,
+      ),
+    );
+    await _onError(taskId);
   }
 
   Future<void> _onDone(String taskId) async {
@@ -108,11 +146,20 @@ class DownloadHandler {
     throw UnsupportedError("The $strategy is not supported yet");
   }
 
-  // Future<void> _onError(String taskId) async {
-  //   await _deleteTempFile(taskId);
-  // }
+  Future<void> _onError(String taskId) async {
+    await _deleteTempFile(taskId);
+  }
 
   Future<void> _deleteTempFile(String taskId) async {
+    final entity = await _dao.get(taskId: taskId);
+    if (entity != null) {
+      final tempFile = File(entity.tempPath);
+      if (await tempFile.exists()) {
+        await tempFile.delete();
+      }
+      return;
+    }
+
     final tasks = (await FlutterDownloader.loadTasks()) ?? [];
 
     for (var task in tasks) {
@@ -125,13 +172,4 @@ class DownloadHandler {
       }
     }
   }
-
-  // Future<void> _saveInGallery(String filePath) async {
-  //   try {
-  //     await _imageGallerySaver.saveFile(filePath);
-  //     debugPrint('File saved successfully!');
-  //   } catch (e) {
-  //     debugPrint('Error saving file: $e');
-  //   }
-  // }
 }

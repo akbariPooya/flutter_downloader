@@ -59,7 +59,14 @@ class DownloadTask {
     _setStatus(DownloadStatus.idle);
     this.config = config ?? TaskConfig.getDefault();
     _saveInApp = saveInApp;
+
+    // _fileName = _getFileNameFromLink(link);
+    // if (fileName != null && fileName.trim().isNotEmpty) {
+    //   _fileName = _sanitizeFileName(fileName, fallbackExtension: p.extension(_fileName));
+    // }
+
     _fileName = fileName ?? _getFileNameFromLink(link);
+
     _savedDir = savedDir;
   }
 
@@ -135,5 +142,23 @@ class DownloadTask {
         progress: entity.progress,
       ),
     );
+  }
+
+  String _sanitizeFileName(String fileName, {String? fallbackExtension}) {
+    var name = fileName.trim();
+
+    name = name.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '');
+
+    name = name.replaceAll(RegExp(r'\s+'), '-');
+
+    final existingExt = p.extension(name);
+
+    if (existingExt.isEmpty && fallbackExtension != null && fallbackExtension.isNotEmpty) {
+      final extWithDot =
+          fallbackExtension.startsWith('.') ? fallbackExtension : '.$fallbackExtension';
+      name = '$name$extWithDot';
+    }
+
+    return name;
   }
 }

@@ -20,6 +20,7 @@ import 'db/download_entity.dart';
 import 'download_callback_handler.dart';
 import 'downloaded_item.dart';
 import 'exceptions/download_connection_exception.dart';
+import 'exceptions/download_manager_unknown_exception.dart';
 import 'file_resolver.dart';
 
 part 'download_task.dart';
@@ -34,9 +35,11 @@ class DownloadManager {
   final Map<String, StreamSubscription> _subscriptions = {};
   final _isolateDownloader = IsolateDownloader();
 
-  Stream<DownloadEvent> getStream([String? taskId]) => DownloadEventStreamer.getStream(taskId);
+  bool get isInit => fd.FlutterDownloader.initialized;
 
   DownloadManager({required this.config});
+
+  Stream<DownloadEvent> getStream([String? taskId]) => DownloadEventStreamer.getStream(taskId);
 
   Future<void> init() async {
     final db = AppDatabase.instance;
@@ -46,13 +49,13 @@ class DownloadManager {
 
     await _isolateDownloader.initilize();
 
+    DownloadCallbackHandler.onCancelRequested = _cancel;
+
     if (!isInit) {
       await fd.FlutterDownloader.initialize(debug: true, ignoreSsl: true);
       DownloadCallbackHandler.initialize();
     }
   }
-
-  bool get isInit => fd.FlutterDownloader.initialized;
 
   Future<void> enqueue(DownloadTask task, {bool showNotification = true}) async {
     return await _start(task, (link, dir, fileName) async {
@@ -81,61 +84,71 @@ class DownloadManager {
   }
 
   Future<void> _start(DownloadTask task, Downloader downloader) async {
-    if (await isOffline()) {
-      _error(DownloadConnectionException(task: task, stackTrace: StackTrace.current));
-      return;
-    }
-
-    if (!await _preventDuplicate(task.link)) {
-      _error(ActiveDownloadAlreadyExistsException(task: task, stackTrace: StackTrace.current));
-      return;
-    }
-
-    if (task.config.conflictStrategy == ConflictStrategy.abort) {
-      if (await isExist(task.link)) {
-        task._setStatus(DownloadStatus.complete);
+    try {
+      if (await isOffline()) {
+        _error(DownloadConnectionException(task: task, stackTrace: StackTrace.current));
         return;
       }
+
+      if (!await _preventDuplicate(task.link)) {
+        _error(ActiveDownloadAlreadyExistsException(task: task, stackTrace: StackTrace.current));
+        return;
+      }
+
+      if (task.config.conflictStrategy == ConflictStrategy.abort) {
+        if (await isExist(task.link)) {
+          task._setStatus(DownloadStatus.complete);
+          return;
+        }
+      }
+
+      if (!task._saveInApp && !(await checkPermissions())) {
+        _error(DownloadPermissionDeniedException(task: task, stackTrace: StackTrace.current));
+        return;
+      }
+
+      task._setStatus(DownloadStatus.initialing);
+
+      task._fileName = await _fileResolver.resolveFileName(task.link, task._fileName);
+
+      final savedDir = await _getSavedFileDir(savedDir: task._savedDir, saveInApp: task._saveInApp);
+
+      task._filePath = p.join(savedDir, task._fileName);
+
+      final totalBytes = await _totalBytes(task);
+      if (task.config.allowGetTotalSize && totalBytes == null) {
+        return;
+      }
+
+      final downloadDir = (await path.getTemporaryDirectory()).path;
+
+      if (await isOffline()) {
+        _error(DownloadConnectionException(task: task, stackTrace: StackTrace.current));
+        return;
+      }
+
+      final taskId = await downloader(task.link, downloadDir, task._fileName);
+
+      if (taskId == null) {
+        _error(DownloadEnqueueFailedException(task: task, stackTrace: StackTrace.current));
+        return;
+      }
+
+      task._taskId = taskId;
+
+      await _insertEntity(
+        task: task,
+        tempPath: p.join(downloadDir, task._fileName),
+        totalBytes: totalBytes,
+      );
+
+      _listStream(task);
+    } catch (e) {
+      if (task._taskId != null) {
+        await _cancel(task._taskId!);
+      }
+      _error(DownloadManagerUnknownException(task: task, stackTrace: StackTrace.current));
     }
-
-    if (!task._saveInApp && !(await checkPermissions())) {
-      _error(DownloadPermissionDeniedException(task: task, stackTrace: StackTrace.current));
-      return;
-    }
-
-    task._setStatus(DownloadStatus.initialing);
-
-    task._fileName = await _fileResolver.resolveFileName(task.link, task._fileName);
-
-    final savedDir = await _getSavedFileDir(savedDir: task._savedDir, saveInApp: task._saveInApp);
-
-    task._filePath = p.join(savedDir, task._fileName);
-
-    final totalBytes = await _totalBytes(task);
-
-    final downloadDir = (await path.getTemporaryDirectory()).path;
-
-    if (await isOffline()) {
-      _error(DownloadConnectionException(task: task, stackTrace: StackTrace.current));
-      return;
-    }
-
-    final taskId = await downloader(task.link, downloadDir, task._fileName);
-
-    if (taskId == null) {
-      _error(DownloadEnqueueFailedException(task: task, stackTrace: StackTrace.current));
-      return;
-    }
-
-    task._taskId = taskId;
-
-    await _insertEntity(
-      task: task,
-      tempPath: p.join(downloadDir, task._fileName),
-      totalBytes: totalBytes,
-    );
-
-    _listStream(task);
   }
 
   Future<bool> isExist(String url) async {
@@ -244,34 +257,20 @@ class DownloadManager {
   }
 
   Future<bool> requestPermissions() async {
-    if (!Platform.isAndroid) return true;
-
-    bool isGranted = true;
-
-    Future<void> handler(Permission permission) async {
-      if (!(await permission.isGranted)) {
-        final s = await permission.request();
-        if (!s.isGranted) {
-          isGranted = false;
-        }
-      }
+    if (await isSdkEqualOrHigher(29)) {
+      return true;
     }
 
-    if (await isSdkEqualOrHigher(30)) {
-      await handler(Permission.manageExternalStorage);
-    }
-    else {
-      await handler(Permission.storage);
-    }
-
-    return isGranted;
+    return (await Permission.storage.request()).isGranted;
   }
 
   Future<bool> checkPermissions() async {
-    if (await isSdkEqualOrHigher(33)) {
-      if (!(await Permission.manageExternalStorage.status.isGranted)) return false;
-    } else {
-      if (!(await Permission.storage.status.isGranted)) return false;
+    if (await isSdkEqualOrHigher(29)) {
+      return true;
+    }
+
+    if (!(await Permission.storage.status.isGranted)) {
+      return false;
     }
 
     return true;
@@ -326,14 +325,22 @@ class DownloadManager {
     required String tempPath,
     required int? totalBytes,
   }) async {
+    String? relativePath;
+
+    if (task._savedDir?.isNotEmpty ?? false) {
+      relativePath = p.join(config.baseSaveDir ?? '', task._savedDir);
+    }
+
     final entity = DownloadEntity(
       status: DownloadStatus.enqueued.index,
       taskId: task._taskId!,
       link: task.link,
       label: task.label,
       filePath: task._filePath,
+      relativePath: relativePath,
       totalBytes: totalBytes,
       progress: 0,
+      fileName: task._filePath,
       tempPath: tempPath,
       hashFile: task.hashFile,
       saveGallery: task.saveGallery,
@@ -345,14 +352,13 @@ class DownloadManager {
     );
 
     await _dao.insert(entity);
-
     return entity;
   }
 
   void _listStream(DownloadTask task) {
     final stream = DownloadEventStreamer.getStream();
     final subscription = stream.listen(
-          (event) async {
+      (event) async {
         if (event.taskId != task._taskId) return;
 
         if (event.errorCode != null) {
@@ -360,7 +366,12 @@ class DownloadManager {
         }
 
         task._setEvent(event);
-        task._setStatus(event.status);
+
+        // Keep failed after an error-driven cancel so UI still shows the error.
+        if (!(task.currentStatus.isFailed && event.status.isCanceled)) {
+          task._setStatus(event.status);
+        }
+
         task._setProgress(event.progress);
 
         if (event.status == DownloadStatus.complete) {

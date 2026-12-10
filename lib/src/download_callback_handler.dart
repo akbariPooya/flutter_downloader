@@ -19,12 +19,17 @@ class DownloadEventStreamer {
   static void addError(Object error, [StackTrace? stackTrace]) {
     _controller.addError(error, stackTrace);
   }
+
+  static void add(DownloadEvent event) {
+    _controller.add(event);
+  }
 }
 
 @pragma('vm:entry-point')
 class DownloadCallbackHandler {
   static final ReceivePort _port = ReceivePort();
   static final _handler = DownloadHandler();
+  static Future<void> Function(String taskId)? onCancelRequested;
 
   @pragma('vm:entry-point')
   static void downloadCallback(String id, int status, int progress) {
@@ -40,7 +45,8 @@ class DownloadCallbackHandler {
     int progress,
     int? errorCode,
   ) async {
-    await _handler.downloadCallback(id, status, progress, errorCode);
+    final failed = await _handler.downloadCallback(id, status, progress, errorCode);
+    if (failed) return;
 
     final e = DownloadEvent(
       taskId: id,
@@ -57,7 +63,8 @@ class DownloadCallbackHandler {
     FlutterDownloader.registerCallback(downloadCallback);
 
     _port.listen((event) async {
-      await _handler.downloadCallback(event[0], event[1], event[2], null);
+      final failed = await _handler.downloadCallback(event[0], event[1], event[2], null);
+      if (failed) return;
 
       final e = DownloadEvent(taskId: event[0], statusInt: event[1], progress: event[2] / 100);
       DownloadEventStreamer._controller.add(e);

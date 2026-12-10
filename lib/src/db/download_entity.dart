@@ -18,6 +18,7 @@ class DownloadEntity {
   String link;
   int? totalBytes;
   String filePath;
+  String? _fileName;
   String tempPath;
   String? relativePath;
   bool saveGallery;
@@ -28,7 +29,7 @@ class DownloadEntity {
   DateTime? updatedAt;
   TaskConfig? config;
 
-  String get fileName => p.basename(filePath);
+  String get fileName => _fileName ?? p.basename(filePath);
 
   int? get id => _id;
 
@@ -43,6 +44,7 @@ class DownloadEntity {
     required this.filePath,
     required this.tempPath,
     required this.saveInApp,
+    String? fileName,
     this.relativePath,
     this.saveGallery = false,
     this.hidden = true,
@@ -54,6 +56,10 @@ class DownloadEntity {
   }) {
     _id = id;
     this.status = DownloadStatus.fromInt(status);
+
+    if (fileName != null) {
+      _fileName = fileName.replaceAll(' ', '-');
+    }
   }
 
   DownloadEntity copyWith({
@@ -86,6 +92,7 @@ class DownloadEntity {
       status: status ?? this.status.index,
       progress: progress ?? this.progress,
       totalBytes: totalBytes ?? this.totalBytes,
+      fileName: fileName ?? this.fileName,
       tempPath: tempPath ?? this.tempPath,
       filePath: filePath ?? this.filePath,
       relativePath: relativePath ?? this.relativePath,
@@ -114,6 +121,7 @@ class DownloadEntity {
       link: (map['link'] as String).trim(),
       tag: (map['tag'] as String?)?.trim(),
       relativePath: (map['relativePath'] as String?)?.trim(),
+      fileName: (map['fileName'] as String).trim(),
       filePath: (map['filePath'] as String).trim(),
       tempPath: (map['tempPath'] as String).trim(),
       progress: (map['progress'] as double?) ?? 0,
@@ -134,6 +142,7 @@ class DownloadEntity {
       'taskId': taskId,
       'label': label?.trim(),
       'link': link.trim(),
+      'fileName': fileName.trim(),
       'filePath': filePath.trim(),
       'tempPath': tempPath.trim(),
       'progress': progress,
@@ -160,20 +169,20 @@ class DownloadEntity {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-          other is DownloadEntity &&
-              runtimeType == other.runtimeType &&
-              _id == other._id &&
-              taskId == other.taskId &&
-              progress == other.progress &&
-              status == other.status &&
-              label == other.label &&
-              link == other.link &&
-              totalBytes == other.totalBytes &&
-              filePath == other.filePath &&
-              hidden == other.hidden &&
-              hashFile == other.hashFile &&
-              createdAt == other.createdAt &&
-              updatedAt == other.updatedAt;
+      other is DownloadEntity &&
+          runtimeType == other.runtimeType &&
+          _id == other._id &&
+          taskId == other.taskId &&
+          progress == other.progress &&
+          status == other.status &&
+          label == other.label &&
+          link == other.link &&
+          totalBytes == other.totalBytes &&
+          filePath == other.filePath &&
+          hidden == other.hidden &&
+          hashFile == other.hashFile &&
+          createdAt == other.createdAt &&
+          updatedAt == other.updatedAt;
 
   @override
   int get hashCode =>

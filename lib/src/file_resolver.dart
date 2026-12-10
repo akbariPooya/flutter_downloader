@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:android_media_store/android_media_store.dart';
+import 'package:downloader/src/utils.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart' as path;
 
@@ -12,7 +12,7 @@ class FileResolver {
   final DownloadDao _dao;
   late final AndroidMediaStore mediaStore;
 
-  FileResolver(this._dao){
+  FileResolver(this._dao) {
     mediaStore = AndroidMediaStore.instance;
   }
 
@@ -25,22 +25,34 @@ class FileResolver {
     return fileName;
   }
 
-  Future<String> _saveInApp(File tempFile, String filePath, DownloadEntity entity) async {
+  Future<String> _saveInApp(File tempFile, DownloadEntity entity) async {
     await _ensureParentDirectoryExists(entity.filePath);
 
-    return await _copy(tempFile, entity.filePath, entity);
+    return await _copy(tempFile, entity.filePath, entity, fileName: entity.fileName);
   }
 
-  Future<String?> _saveInDownlaods(File tempFile, String filePath, DownloadEntity entity) async {
-    try {
-      final Uint8List bytes = await tempFile.readAsBytes();
+  Future<String?> _saveInDownlaods(File tempFile, DownloadEntity entity) async {
+    if (!(await isSdkEqualOrHigher(29))) {
+      await _ensureParentDirectoryExists(entity.filePath);
+      return await _copy(tempFile, entity.filePath, entity, fileName: entity.fileName);
+    }
 
-      final String? createdUri = await mediaStore.createMediaFile(
+    try {
+      final targetRelativePath = p.join("Download", entity.relativePath);
+
+      final String? createdUri = await mediaStore.copyMediaFileToRelative(
+        tempFile.path,
         entity.fileName,
-        bytes,
+        relativePath: targetRelativePath,
       );
 
-      return createdUri;
+      if (createdUri == null) {
+        return null;
+      }
+
+      final filePath = p.join("storage", "emulated", "0", targetRelativePath, entity.fileName);
+
+      return filePath;
     } catch (e) {
       return null;
     }
@@ -54,9 +66,10 @@ class FileResolver {
     String copiedOnPath;
 
     if (entity.saveInApp) {
-      copiedOnPath = await _saveInApp(tempFile, entity.filePath, entity);
+      copiedOnPath = await _saveInApp(tempFile, entity);
     } else {
-      var path = await _saveInDownlaods(tempFile, entity.filePath, entity);
+      final path = await _saveInDownlaods(tempFile, entity);
+
       if (path == null) return;
 
       copiedOnPath = path;
@@ -85,9 +98,14 @@ class FileResolver {
   Future<String> _copy(
     File tempFile,
     String filePath,
-    DownloadEntity entity, [
+    DownloadEntity entity, {
+    String? fileName,
     bool applyTimestamp = false,
-  ]) async {
+  }) async {
+    if (fileName != null) {
+      filePath = p.join(p.dirname(filePath), fileName);
+    }
+
     try {
       await tempFile.copy(filePath);
       return filePath;
@@ -100,7 +118,7 @@ class FileResolver {
         filePath = await _nextDuplicateFilePath(entity);
       }
 
-      return await _copy(tempFile, filePath, entity, true);
+      return await _copy(tempFile, filePath, entity, fileName: fileName, applyTimestamp: true);
     }
   }
 

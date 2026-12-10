@@ -80,7 +80,7 @@ Future<void> downloadIsolateEntry(SendPort mainSendPort) async {
   // ─────────────────────────────
   // return ErrorCode
   // ─────────────────────────────
-  int getErrorCode(Exception e) {
+  int getErrorCode(Object e) {
     if (e is HttpException) {
       return ErrorCodes.DOWNLOAD_CONNECTION_FAILED;
     }
@@ -139,69 +139,79 @@ Future<void> downloadIsolateEntry(SendPort mainSendPort) async {
 
     emit(taskId, DownloadStatus.running, 0);
 
-    final totalBytes = await handleTotalBytes(allowGetTotalSize, taskId, link);
+    try {
+      final totalBytes = await handleTotalBytes(allowGetTotalSize, taskId, link);
+      if (allowGetTotalSize && totalBytes == null) {
+        return;
+      }
 
-    final file = File(p.join(dirName, fileName));
-    files[taskId] = file;
+      final file = File(p.join(dirName, fileName));
+      files[taskId] = file;
 
-    final sink = await createSink(file, resume, totalBytes);
-    sinks[taskId] = sink;
+      final sink = await createSink(file, resume, totalBytes);
+      sinks[taskId] = sink;
 
-    final request = await HttpClient().getUrl(Uri.parse(link));
+      final request = await HttpClient().getUrl(Uri.parse(link));
 
-    if (resume) {
-      downloadedBytes = await file.length();
-      request.headers.set(HttpHeaders.rangeHeader, 'bytes=$downloadedBytes-');
-    }
+      if (resume) {
+        downloadedBytes = await file.length();
+        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$downloadedBytes-');
+      }
 
-    final response = await request.close();
+      final response = await request.close();
 
-    if (resume && response.statusCode != HttpStatus.partialContent) {
-      emit(taskId, DownloadStatus.failed, 0);
+      if (resume && response.statusCode != HttpStatus.partialContent) {
+        emit(taskId, DownloadStatus.failed, 0);
+        cleanup(taskId);
+        return;
+      }
+
+      subscriptions[taskId] = response.listen(
+        (chunk) {
+          sink.add(chunk);
+
+          downloadedBytes += chunk.length;
+
+          late final int progress;
+          if (totalBytes == null) {
+            progress = 0;
+          } else {
+            progress = min(100, ((downloadedBytes / totalBytes) * 100).toInt());
+          }
+
+          progresses[taskId] = progress;
+
+          final now = DateTime.now().millisecondsSinceEpoch;
+          final last = lastReportedTime[taskId] ?? 0;
+
+          if (now - last > 300) {
+            lastReportedTime[taskId] = now;
+            emit(taskId, DownloadStatus.running, progress);
+          }
+
+          startTimeoutCheker(taskId);
+        },
+        onError: (e, s) async {
+          await sink.flush();
+          await sink.close();
+          emit(taskId, DownloadStatus.failed, progresses[taskId] ?? 0, getErrorCode(e));
+          cleanup(taskId);
+        },
+        onDone: () async {
+          await sink.flush();
+          await sink.close();
+          progresses[taskId] = 100;
+          emit(taskId, DownloadStatus.complete, 100);
+          cleanup(taskId);
+        },
+        cancelOnError: true,
+      );
+    } catch (e) {
+      await sinks[taskId]?.flush();
+      await sinks[taskId]?.close();
+      emit(taskId, DownloadStatus.failed, progresses[taskId] ?? 0, getErrorCode(e));
       cleanup(taskId);
-      return;
     }
-
-    subscriptions[taskId] = response.listen(
-      (chunk) {
-        sink.add(chunk);
-
-        downloadedBytes += chunk.length;
-
-        late final int progress;
-        if (totalBytes == null) {
-          progress = 0;
-        } else {
-          progress = min(100, ((downloadedBytes / totalBytes) * 100).toInt());
-        }
-
-        progresses[taskId] = progress;
-
-        final now = DateTime.now().millisecondsSinceEpoch;
-        final last = lastReportedTime[taskId] ?? 0;
-
-        if (now - last > 300) {
-          lastReportedTime[taskId] = now;
-          emit(taskId, DownloadStatus.running, progress);
-        }
-
-        startTimeoutCheker(taskId);
-      },
-      onError: (e, s) async {
-        await sink.flush();
-        await sink.close();
-        emit(taskId, DownloadStatus.failed, progresses[taskId] ?? 0, getErrorCode(e));
-        cleanup(taskId);
-      },
-      onDone: () async {
-        await sink.flush();
-        await sink.close();
-        progresses[taskId] = 100;
-        emit(taskId, DownloadStatus.complete, 100);
-        cleanup(taskId);
-      },
-      cancelOnError: true,
-    );
   }
 
   // ─────────────────────────────
