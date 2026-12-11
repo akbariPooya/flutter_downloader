@@ -60,12 +60,10 @@ class DownloadTask {
     this.config = config ?? TaskConfig.getDefault();
     _saveInApp = saveInApp;
 
-    // _fileName = _getFileNameFromLink(link);
-    // if (fileName != null && fileName.trim().isNotEmpty) {
-    //   _fileName = _sanitizeFileName(fileName, fallbackExtension: p.extension(_fileName));
-    // }
-
-    _fileName = fileName ?? _getFileNameFromLink(link);
+    _fileName = _getFileNameFromLink(link);
+    if (fileName != null && fileName.trim().isNotEmpty) {
+      _fileName = _sanitizeFileName(fileName, fallbackExtension: p.extension(_fileName));
+    }
 
     _savedDir = savedDir;
   }

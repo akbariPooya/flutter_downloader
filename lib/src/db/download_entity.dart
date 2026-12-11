@@ -56,10 +56,6 @@ class DownloadEntity {
   }) {
     _id = id;
     this.status = DownloadStatus.fromInt(status);
-
-    if (fileName != null) {
-      _fileName = fileName.replaceAll(' ', '-');
-    }
   }
 
   DownloadEntity copyWith({

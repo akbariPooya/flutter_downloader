@@ -340,7 +340,6 @@ class DownloadManager {
       relativePath: relativePath,
       totalBytes: totalBytes,
       progress: 0,
-      fileName: task._filePath,
       tempPath: tempPath,
       hashFile: task.hashFile,
       saveGallery: task.saveGallery,
